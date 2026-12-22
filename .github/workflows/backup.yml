@@ -1,0 +1,36 @@
+name: Scheduled Backup
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create archive
+        run: |
+          STAMP=$(date -u +"%Y-%m-%d")
+          mkdir -p backups
+          tar --exclude='./backups' --exclude='./.git' -czf "backups/site-backup-${STAMP}.tar.gz" .
+          sha256sum "backups/site-backup-${STAMP}.tar.gz" > "backups/site-backup-${STAMP}.tar.gz.sha256"
+          echo "STAMP=${STAMP}" >> "$GITHUB_ENV"
+
+      - name: Publish backup release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "backup-${{ env.STAMP }}"
+          name: "Automated Backup ${{ env.STAMP }}"
+          body: "Scheduled daily snapshot of the site and checksum."
+          files: |
+            backups/site-backup-${{ env.STAMP }}.tar.gz
+            backups/site-backup-${{ env.STAMP }}.tar.gz.sha256
